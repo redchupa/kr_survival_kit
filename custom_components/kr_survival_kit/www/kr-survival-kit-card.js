@@ -303,7 +303,7 @@ function krBoundedInt(value, min, max) {
   return number >= min && number <= max ? number : null;
 }
 
-const KR_ASSET_VERSION = "0.15.0";
+const KR_ASSET_VERSION = "0.15.1";
 
 const KR_LANGS = {
   ko: { code: "ko", flag: "🇰🇷", label: "한국어", short: "KO" },
