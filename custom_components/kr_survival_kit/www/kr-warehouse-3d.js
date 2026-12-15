@@ -1034,6 +1034,259 @@ const SHAPES = {
     add(g, C(0.055, 0.055, 0.012, 24), k.m(0xf7931a, { r: 0.25, mt: 0.85 }), 0.12, 0.06, 0, HALF - 0.25, 0, 0);
     add(g, B(0.13, 0.005, 0.08), k.m(0xced4da, { r: 0.2, mt: 0.95 }), 0.0, 0.003, 0.1);
   },
+  // ---------- items that used to fall back to a plain crate
+  headlamp: (g, k, n, ctx) => {
+    const strap = k.m(0xe76f51, { r: 0.85 });
+    const body = k.m(0x212529, { r: 0.4, mt: 0.3 });
+    const lens = ctx.ready ? k.glow(0xfff3b0) : k.m(0xffe066, { e: 0xffd43b, ei: 0.2 });
+    lay(Math.min(n, 2), 2, 0.3, 0, (x, z) => {
+      add(g, T(0.105, 0.02, 8, 28), strap, x, 0.05, z, HALF, 0, 0).scale.set(1, 1, 2.2);
+      add(g, B(0.1, 0.08, 0.06), body, x, 0.05, z + 0.12);
+      add(g, C(0.03, 0.03, 0.014, 16), lens, x, 0.055, z + 0.155, HALF, 0, 0);
+      add(g, B(0.03, 0.012, 0.03), k.m(0xe63946, { r: 0.4 }), x, 0.096, z + 0.12);
+    });
+  },
+  "batteries-c": (g, k, n) => bigCells(g, k, Math.min(n, 4), 0xbc4749, 0.045, 0.15),
+  "batteries-d": (g, k, n) => bigCells(g, k, Math.min(n, 3), 0x283618, 0.058, 0.18),
+  "emergency-blanket": (g, k, n) => {
+    const foil = k.m(0xf1f3f5, { r: 0.28, mt: 0.55 });
+    const gold = k.m(0xf2cc6b, { r: 0.3, mt: 0.5 });
+    const label = k.m(0xfb8500, { r: 0.5 });
+    stackGrid(Math.min(n, 6), 2, 2, 0.24, 0, 0.042, (x, y, z, i) => {
+      const ry = (i % 3 - 1) * 0.07;
+      add(g, B(0.2, 0.038, 0.14), i % 2 ? gold : foil, x, y + 0.019, z, 0, ry, 0);
+      add(g, B(0.05, 0.04, 0.142), label, x, y + 0.019, z, 0, ry, 0);
+    });
+  },
+  "sterile-gauze": (g, k, n) => {
+    const pack = k.m(0xffffff, { r: 0.7 });
+    const stripe = k.m(0x2a9d8f, { r: 0.5 });
+    const cross = k.m(0xe63946, { r: 0.4 });
+    stackGrid(Math.min(n, 6), 2, 2, 0.22, 0, 0.03, (x, y, z, i) => {
+      const ry = (i % 2 ? 1 : -1) * 0.05;
+      add(g, B(0.18, 0.026, 0.18), pack, x, y + 0.013, z, 0, ry, 0);
+      add(g, B(0.182, 0.027, 0.04), stripe, x, y + 0.013, z + 0.06 * Math.cos(ry), 0, ry, 0);
+      add(g, B(0.06, 0.028, 0.02), cross, x, y + 0.013, z - 0.03, 0, ry, 0);
+      add(g, B(0.02, 0.028, 0.06), cross, x, y + 0.013, z - 0.03, 0, ry, 0);
+    });
+  },
+  "elastic-bandage": (g, k, n) => {
+    const roll = k.m(0xe6ccb2, { r: 0.95 });
+    const core = k.m(0xb08968, { r: 0.9 });
+    const clip = k.m(0xced4da, { r: 0.25, mt: 0.9 });
+    lay(Math.min(n, 6), 3, 0.15, 0.15, (x, z) => {
+      add(g, C(0.062, 0.062, 0.11, 20), roll, x, 0.055, z);
+      add(g, C(0.045, 0.045, 0.112, 20), core, x, 0.055, z);
+      add(g, C(0.02, 0.02, 0.114, 12), roll, x, 0.055, z);
+      add(g, B(0.012, 0.04, 0.025), clip, x + 0.063, 0.06, z);
+    });
+  },
+  "adhesive-bandages": (g, k, n) => {
+    const box = k.m(0xf8f9fa, { r: 0.55 });
+    const band = k.m(0xe63946, { r: 0.45 });
+    const skin = k.m(0xe5b89b, { r: 0.8 });
+    const pad = k.m(0xfdf0d5, { r: 0.9 });
+    const layers = Math.min(n, 3);
+    for (let i = 0; i < layers; i++) {
+      const ry = i % 2 ? 0.1 : -0.06;
+      add(g, B(0.26, 0.08, 0.16), box, -0.08, 0.04 + i * 0.082, 0, 0, ry, 0);
+      add(g, B(0.262, 0.025, 0.162), band, -0.08, 0.055 + i * 0.082, 0, 0, ry, 0);
+    }
+    for (const [x, z, ry] of [[0.2, -0.08, 0.5], [0.21, 0.08, -0.3]]) {
+      add(g, B(0.15, 0.006, 0.042), skin, x, 0.003, z, 0, ry, 0);
+      add(g, B(0.045, 0.008, 0.036), pad, x, 0.004, z, 0, ry, 0);
+    }
+  },
+  "medical-tape": (g, k, n) => {
+    const tape = k.m(0xffffff, { r: 0.8 });
+    const core = k.m(0x48cae4, { r: 0.5 });
+    const hole = k.m(0x1b263b, { r: 0.9 });
+    stackGrid(Math.min(n, 6), 2, 2, 0.17, 0, 0.052, (x, y, z) => {
+      add(g, C(0.07, 0.07, 0.048, 24), tape, x, y + 0.024, z);
+      add(g, C(0.045, 0.045, 0.05, 24), core, x, y + 0.025, z);
+      add(g, C(0.036, 0.036, 0.051, 20), hole, x, y + 0.0255, z);
+    });
+  },
+  "digestive-medicine": (g, k, n) => {
+    const glass = k.m(0x5c3d2e, { r: 0.08, op: 0.85 });
+    const label = k.m(0x2d6a4f, { r: 0.55 });
+    const cap = k.m(0xd4a373, { r: 0.25, mt: 0.85 });
+    lay(Math.min(n, 6), 3, 0.11, 0.11, (x, z) => {
+      add(g, C(0.036, 0.036, 0.12, 14), glass, x, 0.06, z);
+      add(g, C(0.0368, 0.0368, 0.055, 14), label, x, 0.055, z);
+      add(g, C(0.016, 0.032, 0.035, 14), glass, x, 0.137, z);
+      add(g, C(0.02, 0.02, 0.022, 14), cap, x, 0.165, z);
+    });
+  },
+  "cold-medicine": (g, k, n) => pillBoxes(g, k, n, 0xf8f9fa, 0x1d4ed8, 0xe63946),
+  antidiarrheal: (g, k, n) => pillBoxes(g, k, n, 0xf1faee, 0x2a9d8f, 0xfff3b0),
+  "wound-ointment": (g, k, n) => {
+    const tube = k.m(0xf8f9fa, { r: 0.35, mt: 0.3 });
+    const band = k.m(0xf4a261, { r: 0.5 });
+    const cap = k.m(0xe63946, { r: 0.4 });
+    const crimp = k.m(0xced4da, { r: 0.25, mt: 0.85 });
+    lay(Math.min(n, 4), 1, 0, 0.085, (x, z, i) => {
+      const dx = i % 2 ? 0.03 : -0.03;
+      add(g, C(0.028, 0.028, 0.2, 14), tube, dx, 0.028, z, 0, 0, HALF);
+      add(g, C(0.0288, 0.0288, 0.07, 14), band, dx, 0.028, z, 0, 0, HALF);
+      add(g, C(0.018, 0.022, 0.04, 12), cap, dx + 0.12, 0.028, z, 0, 0, HALF);
+      add(g, B(0.02, 0.008, 0.062), crimp, dx - 0.105, 0.028, z);
+    });
+  },
+  "infant-medicine": (g, k, n) => {
+    const glass = k.m(0x7f4f24, { r: 0.08, op: 0.85 });
+    const label = k.m(0xffafcc, { r: 0.55 });
+    const cap = k.m(0xffffff, { r: 0.4 });
+    const cup = k.m(0xbde0fe, { r: 0.15, op: 0.7, side: THREE.DoubleSide });
+    lay(Math.min(n, 3), 3, 0.14, 0, (x, z) => {
+      add(g, C(0.045, 0.045, 0.14, 16), glass, x, 0.07, z - 0.04);
+      add(g, C(0.046, 0.046, 0.07, 16), label, x, 0.065, z - 0.04);
+      add(g, C(0.028, 0.028, 0.04, 14), cap, x, 0.16, z - 0.04);
+      add(g, C(0.032, 0.024, 0.045, 14, true), cup, x, 0.0225, z + 0.1);
+    });
+  },
+  "ice-packs": (g, k, n) => {
+    const gel = k.m(0x4cc9f0, { r: 0.15, op: 0.85 });
+    const label = k.m(0xf8f9fa, { r: 0.5 });
+    const flake = k.m(0x1d4ed8, { r: 0.5 });
+    for (let i = 0; i < Math.min(n, 4); i++) {
+      const ry = i % 2 ? 0.12 : -0.08;
+      const y = 0.022 + i * 0.047;
+      add(g, B(0.3, 0.044, 0.2), gel, 0, y, 0, 0, ry, 0);
+      add(g, B(0.16, 0.046, 0.1), label, 0, y, 0, 0, ry, 0);
+      add(g, B(0.05, 0.047, 0.012), flake, 0, y, 0, 0, ry, 0);
+      add(g, B(0.012, 0.047, 0.05), flake, 0, y, 0, 0, ry, 0);
+    }
+  },
+  "charging-cable": (g, k, n) => {
+    const plug = k.m(0xced4da, { r: 0.25, mt: 0.9 });
+    const tie = k.m(0x212529, { r: 0.7 });
+    const colors = [0xf8f9fa, 0x343a40, 0xe63946];
+    lay(Math.min(n, 3), 3, 0.2, 0, (x, z, i) => {
+      const cord = k.m(colors[i % colors.length], { r: 0.6 });
+      add(g, T(0.07, 0.011, 8, 28), cord, x, 0.012, z, HALF, 0, 0);
+      add(g, T(0.052, 0.011, 8, 28), cord, x, 0.03, z, HALF, 0, 0);
+      add(g, B(0.03, 0.05, 0.02), tie, x - 0.062, 0.022, z);
+      add(g, B(0.028, 0.014, 0.05), cord, x + 0.03, 0.045, z + 0.07);
+      add(g, B(0.018, 0.008, 0.022), plug, x + 0.03, 0.045, z + 0.105);
+    });
+  },
+  "spare-shoes": (g, k, n) => {
+    const sole = k.m(0xf8f9fa, { r: 0.7 });
+    const lace = k.m(0xffffff, { r: 0.8 });
+    const dark = k.m(0x1b263b, { r: 0.9 });
+    const colors = [0x3a86ff, 0xe76f51];
+    lay(Math.min(n, 2), 2, 0.29, 0, (px, pz, i) => {
+      const upper = k.m(colors[i % colors.length], { r: 0.75 });
+      for (const side of [-1, 1]) {
+        const x = px + side * 0.062;
+        add(g, B(0.1, 0.028, 0.3), sole, x, 0.014, pz);
+        add(g, B(0.092, 0.055, 0.17), upper, x, 0.055, pz + 0.06);
+        add(g, C(0.046, 0.05, 0.055, 14), upper, x, 0.055, pz + 0.145).scale.set(1, 1, 0.5);
+        add(g, B(0.092, 0.08, 0.11), upper, x, 0.068, pz - 0.085);
+        add(g, B(0.07, 0.012, 0.09), dark, x, 0.109, pz - 0.085);
+        add(g, B(0.05, 0.008, 0.1), lace, x, 0.086, pz + 0.045);
+      }
+    });
+  },
+  "aluminum-tape": (g, k, n) => {
+    const foil = k.m(0xe9ecef, { r: 0.25, mt: 0.55 });
+    const core = k.m(0xb08968, { r: 0.85 });
+    const hole = k.m(0x1b263b, { r: 0.9 });
+    for (let i = 0; i < Math.min(n, 3); i++) {
+      const y = i * 0.074;
+      const x = (i % 2 ? 0.02 : -0.02);
+      add(g, C(0.11, 0.11, 0.07, 28), foil, x, y + 0.035, 0);
+      add(g, C(0.062, 0.062, 0.072, 24), core, x, y + 0.036, 0);
+      add(g, C(0.054, 0.054, 0.073, 20), hole, x, y + 0.0365, 0);
+    }
+  },
+  "cable-ties": (g, k, n) => {
+    const band = k.m(0xe63946, { r: 0.6 });
+    const sets = [[0x212529, -0.09], [0xf8f9fa, 0.09]].slice(0, Math.min(n, 2));
+    for (const [color, z0] of sets) {
+      const tie = k.m(color, { r: 0.55 });
+      for (let i = 0; i < 9; i++) {
+        const z = z0 + (i - 4) * 0.012;
+        add(g, B(0.4, 0.008, 0.009), tie, (i % 3 - 1) * 0.012, 0.006 + (i % 2) * 0.008, z, 0, (i - 4) * 0.012, 0);
+        add(g, B(0.022, 0.016, 0.014), tie, 0.2 + (i % 3 - 1) * 0.012, 0.01 + (i % 2) * 0.008, z);
+      }
+      add(g, B(0.025, 0.03, 0.13), band, -0.04, 0.014, z0);
+    }
+  },
+  "important-documents": (g, k, n) => {
+    const folder = k.m(0xe9c46a, { r: 0.8 });
+    const paper = k.m(0xffffff, { r: 0.9 });
+    const tab = k.m(0xe76f51, { r: 0.6 });
+    const clip = k.m(0xced4da, { r: 0.25, mt: 0.9 });
+    const sleeve = k.m(0xbde0fe, { r: 0.1, op: 0.45 });
+    for (let i = 0; i < Math.min(n, 2); i++) {
+      const y = i * 0.03;
+      const ry = i ? 0.14 : -0.05;
+      add(g, B(0.34, 0.008, 0.44), folder, 0, y + 0.004, 0, 0, ry, 0);
+      add(g, B(0.31, 0.012, 0.41), paper, 0.005, y + 0.014, 0, 0, ry, 0);
+      add(g, B(0.34, 0.006, 0.44), folder, 0, y + 0.023, 0, 0, ry + 0.03, 0);
+      add(g, B(0.03, 0.007, 0.1), tab, 0.18, y + 0.023, -0.1 + i * 0.12, 0, ry + 0.03, 0);
+    }
+    const top = Math.min(n, 2) * 0.03;
+    add(g, B(0.26, 0.004, 0.34), paper, -0.01, top + 0.003, 0.01, 0, -0.22, 0);
+    add(g, B(0.28, 0.003, 0.36), sleeve, -0.01, top + 0.007, 0.01, 0, -0.22, 0);
+    add(g, B(0.05, 0.008, 0.02), clip, -0.08, top + 0.01, -0.15, 0, -0.22, 0);
+  },
+  "window-locks": (g, k, n) => {
+    const steel = k.m(0xced4da, { r: 0.3, mt: 0.55 });
+    const screw = k.m(0x6c757d, { r: 0.35, mt: 0.5 });
+    const knob = k.m(0xffd166, { r: 0.45 });
+    const padMat = k.m(0x212529, { r: 0.9 });
+    lay(Math.min(n, 4), 2, 0.2, 0.2, (x, z) => {
+      add(g, B(0.1, 0.02, 0.06), steel, x, 0.01, z);
+      add(g, B(0.02, 0.09, 0.06), steel, x - 0.04, 0.055, z);
+      add(g, B(0.1, 0.02, 0.06), steel, x, 0.1, z);
+      add(g, C(0.011, 0.011, 0.085, 10), screw, x + 0.02, 0.085, z);
+      add(g, C(0.03, 0.03, 0.016, 16), knob, x + 0.02, 0.135, z);
+      add(g, C(0.018, 0.018, 0.008, 12), padMat, x + 0.02, 0.04, z);
+    });
+  },
+  mouthwash: (g, k, n) => {
+    const liquid = k.m(0x2ec4b6, { r: 0.08, op: 0.8 });
+    const label = k.m(0xf8f9fa, { r: 0.5 });
+    const cap = k.m(0x1b4965, { r: 0.4 });
+    lay(Math.min(n, 3), 3, 0.17, 0, (x, z) => {
+      add(g, B(0.12, 0.22, 0.07), liquid, x, 0.11, z);
+      add(g, B(0.122, 0.1, 0.072), label, x, 0.11, z);
+      add(g, C(0.03, 0.045, 0.04, 14), liquid, x, 0.24, z);
+      add(g, C(0.036, 0.036, 0.055, 14), cap, x, 0.285, z);
+    });
+  },
+  "disposable-tableware": (g, k, n) => {
+    const paper = k.m(0xffffff, { r: 0.75, side: THREE.DoubleSide });
+    const rim = k.m(0xe63946, { r: 0.6 });
+    const wood = k.m(0xddb892, { r: 0.85 });
+    const cups = Math.min(3 + n, 7);
+    for (let i = 0; i < cups; i++) {
+      add(g, C(0.058, 0.04, 0.1, 18, true), paper, -0.17, 0.05 + i * 0.022, -0.05);
+      add(g, T(0.058, 0.004, 6, 20), rim, -0.17, 0.1 + i * 0.022, -0.05, HALF, 0, 0);
+    }
+    const plates = [k.m(0xffffff, { r: 0.75 }), k.m(0xdee2e6, { r: 0.75 })];
+    for (let i = 0; i < Math.min(2 + n, 6); i++) {
+      add(g, C(0.13, 0.08, 0.014, 24), plates[i % 2], 0.1, 0.007 + i * 0.009, -0.04);
+    }
+    for (let i = 0; i < 4; i++) add(g, B(0.012, 0.008, 0.24), wood, -0.06 + i * 0.022, 0.004, 0.2, 0, HALF + (i - 1.5) * 0.04, 0);
+  },
+  "plastic-wrap": (g, k, n) => {
+    const box = k.m(0xffd166, { r: 0.6 });
+    const stripe = k.m(0x1d4ed8, { r: 0.5 });
+    const edge = k.m(0xced4da, { r: 0.25, mt: 0.9 });
+    const film = k.m(0xe0fbfc, { r: 0.05, op: 0.55 });
+    for (let i = 0; i < Math.min(n, 3); i++) {
+      const y = i * 0.076;
+      const ry = i % 2 ? 0.07 : -0.05;
+      add(g, B(0.46, 0.072, 0.075), box, 0, y + 0.036, 0, 0, ry, 0);
+      add(g, B(0.462, 0.03, 0.077), stripe, 0, y + 0.036, 0, 0, ry, 0);
+      add(g, B(0.44, 0.006, 0.006), edge, 0, y + 0.07, 0.04, 0, ry, 0);
+    }
+    add(g, C(0.03, 0.03, 0.4, 16), film, 0, 0.03, 0.14, 0, 0, HALF);
+  },
 };
 
 function batteryTray(g, k, cells, color, r, h) {
@@ -1066,6 +1319,35 @@ function cashBundles(g, k, n, noteColor, bandColor) {
     add(g, B(0.3, 0.05, 0.14), note, x, y + 0.025, z, 0, ry, 0);
     add(g, B(0.05, 0.052, 0.142), band, x, y + 0.025, z, 0, ry, 0);
   });
+}
+
+/** C and D cells: too fat for the AA tray grid, so they stand in a single row. */
+function bigCells(g, k, cells, color, r, h) {
+  const width = cells * (r * 2 + 0.02) + 0.04;
+  add(g, B(width, 0.025, r * 2 + 0.06), k.m(0x212529, { r: 0.6 }), 0, 0.012, 0);
+  const body = k.m(color, { r: 0.35, mt: 0.4 });
+  const top = k.m(0xc77d2f, { r: 0.3, mt: 0.75 });
+  const nub = k.m(0xdee2e6, { r: 0.2, mt: 0.95 });
+  lay(cells, cells, r * 2 + 0.02, 0, (x, z) => {
+    add(g, C(r, r, h, 16), body, x, 0.025 + h / 2, z);
+    add(g, C(r * 1.02, r * 1.02, h * 0.25, 16), top, x, 0.025 + h * 0.86, z);
+    add(g, C(r * 0.3, r * 0.3, 0.012, 10), nub, x, 0.031 + h, z);
+  });
+}
+
+/** Stacked medicine cartons with one blister strip laid out in front. */
+function pillBoxes(g, k, n, boxColor, stripeColor, pillColor) {
+  const box = k.m(boxColor, { r: 0.55 });
+  const stripe = k.m(stripeColor, { r: 0.45 });
+  const foil = k.m(0xdee2e6, { r: 0.2, mt: 0.9 });
+  const pill = k.m(pillColor, { r: 0.4 });
+  stackGrid(Math.min(n, 6), 2, 2, 0.25, 0, 0.062, (x, y, z, i) => {
+    const ry = (i % 3 - 1) * 0.06;
+    add(g, B(0.22, 0.058, 0.12), box, x, y + 0.029, z - 0.07, 0, ry, 0);
+    add(g, B(0.222, 0.02, 0.122), stripe, x, y + 0.04, z - 0.07, 0, ry, 0);
+  });
+  add(g, B(0.2, 0.006, 0.09), foil, 0.02, 0.003, 0.14, 0, 0.18, 0);
+  lay(8, 4, 0.045, 0.036, (x, z) => add(g, S(0.014, 10, 8), pill, 0.02 + x * Math.cos(0.18) + z * Math.sin(0.18), 0.008, 0.14 - x * Math.sin(0.18) + z * Math.cos(0.18)).scale.set(1, 0.55, 1));
 }
 
 function defaultCrates(g, k, ratio, ready) {

@@ -294,3 +294,12 @@ console.log("dashboard settings passed");
   assert.doesNotMatch(card.shadowRoot.innerHTML, /demo-banner"/);
 }
 console.log("demo mode passed");
+
+{
+  // Every catalog item has its own 3D model, so none falls back to the plain crate.
+  const three = fs.readFileSync(path.join(__dirname, "../custom_components/kr_survival_kit/www/kr-warehouse-3d.js"), "utf8");
+  const shapes = three.slice(three.indexOf("const SHAPES = {"), three.indexOf("function batteryTray"));
+  const shaped = new Set([...shapes.matchAll(/^ {2}"?([a-z0-9-]+)"?: \(/gm)].map((match) => match[1]));
+  assert.deepEqual(catalog.filter((entry) => !shaped.has(entry.id)).map((entry) => entry.id), []);
+}
+console.log("3D model coverage passed");
