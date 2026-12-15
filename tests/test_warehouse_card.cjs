@@ -253,3 +253,44 @@ console.log("text filter and custom items passed");
   assert.match(plain.shadowRoot.innerHTML, /class="survival-chip"/);
 }
 console.log("dashboard settings passed");
+
+{
+  // Demo mode: every catalog item is shown stocked to target, and nothing can be written.
+  const live = {
+    catalog, items: {}, revision: 7, today: "2026-11-18", household_size: 4, default_review_interval_days: 90,
+    summary: { shortage_count: 1, needs_check_count: catalog.length - 1, expiring_count: 0, items: Object.fromEntries(catalog.map((entry) => [entry.id, {
+      state: "needs_check", usable: 0, target: entry.id === "drinking-water" ? 24000 : null,
+      recommended_target: entry.id === "drinking-water" ? 24000 : null, confirmed: false, verified_on: null, stale: true,
+      expiring_quantity: 0, expired_quantity: 0, unknown_date_quantity: 0,
+    }])) },
+  };
+  const before = JSON.stringify(live);
+  const demo = context.krDemoSnapshot(live);
+  assert.equal(JSON.stringify(live), before, "the live snapshot is never modified");
+  assert.equal(context.readyItems(demo).length, catalog.length, "every item is ready in the demo");
+  assert.equal(context.stockScore(demo), 100);
+  assert.deepEqual([demo.summary.shortage_count, demo.summary.needs_check_count, demo.summary.expiring_count], [0, 0, 0]);
+  assert.equal(demo.items["drinking-water"].lots[0].bottle_count, 12);
+  assert.ok(catalog.every((entry) => (entry.date_kind === "expiry") === Boolean(demo.items[entry.id].lots[0].expires_on)));
+
+  const card = new context.TestCard();
+  card.shadowRoot = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] };
+  card._live = live;
+  card._snapshot = live;
+  card._render();
+  assert.match(card.shadowRoot.innerHTML, /id="toggle-demo" aria-pressed="false"/);
+  assert.doesNotMatch(card.shadowRoot.innerHTML, /demo-banner"/);
+  card._toggleDemo();
+  assert.match(card.shadowRoot.innerHTML, /id="toggle-demo" aria-pressed="true"/);
+  assert.match(card.shadowRoot.innerHTML, /class="demo-banner"/);
+  card._edit(catalog[0], false);
+  assert.equal(card._draft, null, "editing is blocked in the demo");
+  card._openSettings();
+  assert.equal(card._settingsDraft, null, "settings are blocked in the demo");
+  assert.rejects(card._call("set_item", {}), /read-only/);
+  card._message = "";
+  card._toggleDemo();
+  assert.equal(card._snapshot, live, "leaving the demo restores the live snapshot");
+  assert.doesNotMatch(card.shadowRoot.innerHTML, /demo-banner"/);
+}
+console.log("demo mode passed");

@@ -303,7 +303,7 @@ function krBoundedInt(value, min, max) {
   return number >= min && number <= max ? number : null;
 }
 
-const KR_ASSET_VERSION = "0.15.1";
+const KR_ASSET_VERSION = "0.16.0";
 
 const KR_LANGS = {
   ko: { code: "ko", flag: "🇰🇷", label: "한국어", short: "KO" },
@@ -894,11 +894,61 @@ function krAddMonths(isoDate, months) {
   return base.toISOString().slice(0, 10);
 }
 
+const KR_DEMO_NOTICE = ["시현 모드에서는 가상의 재고만 보여 주며 수정·저장·백업을 할 수 없습니다. 먼저 시현을 종료하세요.", "Demo mode shows sample stock only. Exit the demo to edit, save, or back up."];
+
+/** Target used by the demo for items the household has not set a target for. */
+function krDemoTarget(item, status, people) {
+  if (status?.target > 0) return status.target;
+  if (status?.recommended_target > 0) return status.recommended_target;
+  if (item.id === "drinking-water") return people * 6000;
+  if (item.unit === "kg") return 10;
+  if (item.tier === "rotation") return people * 3;
+  if (item.unit === "켤레") return people;
+  return item.unit === "세트" ? 1 : 2;
+}
+
+/** A copy of the live snapshot in which every catalog item is tracked, verified today, and stocked to its target. Never saved. */
+function krDemoSnapshot(live) {
+  const snapshot = JSON.parse(JSON.stringify(live));
+  const today = snapshot.today || new Date().toISOString().slice(0, 10);
+  const people = Math.max(1, snapshot.household_size || 4);
+  const reviewDays = snapshot.default_review_interval_days ?? 90;
+  const nextReview = new Date(Date.parse(`${today}T00:00:00Z`) + reviewDays * 86400000).toISOString().slice(0, 10);
+  const items = {};
+  const statuses = {};
+  snapshot.catalog.forEach((item, index) => {
+    const target = krDemoTarget(item, live.summary?.items?.[item.id], people);
+    const dated = item.date_kind === "expiry";
+    const months = krExpiryPresets(item)[1][0];
+    const expires = dated ? krAddMonths(today, months) : null;
+    const bottles = item.id === "drinking-water" && target % 2000 === 0;
+    items[item.id] = {
+      applicable: true, target, verified_on: today, confirmed: true,
+      lots: [{ lot_id: "demo-1", quantity: target, expires_on: expires, received_on: today,
+        location: KR_LOCATION_EXAMPLES[index % KR_LOCATION_EXAMPLES.length],
+        ...(bottles ? { bottle_ml: 2000, bottle_count: target / 2000 } : {}) }],
+    };
+    statuses[item.id] = {
+      state: "sufficient", usable: target, unconfirmed: 0, expiring_quantity: 0, expired_quantity: 0,
+      unknown_date_quantity: 0, next_label_check_on: null, next_expiry_on: expires,
+      expiry_days_remaining: expires ? krDaysUntil(expires, today) : null,
+      review_interval_days: reviewDays, next_review_on: nextReview, review_days_remaining: reviewDays,
+      target, recommended_target: live.summary?.items?.[item.id]?.recommended_target ?? null,
+      verified_on: today, confirmed: true, stale: false,
+    };
+  });
+  snapshot.items = items;
+  snapshot.summary = { items: statuses, shortage_count: 0, needs_check_count: 0, expiring_count: 0 };
+  return snapshot;
+}
+
 class KrSurvivalKitInventoryCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
     this._snapshot = null;
+    this._live = null;
+    this._demo = false;
     this._draft = null;
     this._message = "";
     this._loading = false;
@@ -999,7 +1049,26 @@ class KrSurvivalKitInventoryCard extends HTMLElement {
       ? "rain" : validEntity && state && !stale && state.state === "snowy" ? "snow" : "normal";
   }
 
+  /** In demo mode nothing may be written or exported: the shown stock is not real. */
+  _demoBlocked() {
+    if (!this._demo) return false;
+    this._message = krT(this._lang, ...KR_DEMO_NOTICE);
+    this._render();
+    return true;
+  }
+
+  _toggleDemo() {
+    if (this._draft || this._customDraft || this._settingsDraft || this._saving || !this._live) return;
+    this._demo = !this._demo;
+    this._snapshot = this._demo ? krDemoSnapshot(this._live) : this._live;
+    this._statusFilter = "all";
+    this._message = "";
+    this._render();
+    this.shadowRoot.querySelector("#toggle-demo")?.focus({ preventScroll: true });
+  }
+
   async _call(service, service_data = {}) {
+    if (this._demo && service !== "get_inventory") throw new Error("demo mode is read-only");
     const result = await this._hass.connection.sendMessagePromise({
       type: "call_service",
       domain: "kr_survival_kit",
@@ -1016,7 +1085,8 @@ class KrSurvivalKitInventoryCard extends HTMLElement {
     if (this._settingsDraft) this._captureSettings();
     this._loading = true;
     try {
-      this._snapshot = await this._call("get_inventory");
+      this._live = await this._call("get_inventory");
+      this._snapshot = this._demo ? krDemoSnapshot(this._live) : this._live;
       this._loadError = false;
       if (!this._draft) this._message = "";
     } catch (error) {
@@ -1029,7 +1099,7 @@ class KrSurvivalKitInventoryCard extends HTMLElement {
   }
 
   _edit(item, fromShelf) {
-    if (this._draft || this._saving) return;
+    if (this._draft || this._saving || this._demoBlocked()) return;
     this._shelfEditId = fromShelf ? item.id : null;
     const saved = this._snapshot.items[item.id];
     this._draft = {
@@ -1142,7 +1212,7 @@ class KrSurvivalKitInventoryCard extends HTMLElement {
   }
 
   async _quickAdjust(itemId, delta) {
-    if (this._saving || !this._snapshot) return;
+    if (this._saving || !this._snapshot || this._demoBlocked()) return;
     const item = this._snapshot.catalog.find((c) => c.id === itemId);
     if (!item) return;
     const saved = this._snapshot.items[itemId];
@@ -1181,7 +1251,7 @@ class KrSurvivalKitInventoryCard extends HTMLElement {
   }
 
   _exportBackup() {
-    if (!this._snapshot) return;
+    if (!this._snapshot || this._demoBlocked()) return;
     const payload = JSON.stringify({
       schema: "kr-survival-kit-backup-v1",
       exported_at: new Date().toISOString(),
@@ -1206,7 +1276,7 @@ class KrSurvivalKitInventoryCard extends HTMLElement {
   }
 
   async _importBackup(file) {
-    if (!file || this._saving || !this._snapshot) return;
+    if (!file || this._saving || !this._snapshot || this._demoBlocked()) return;
     if (file.size > 5 * 1024 * 1024) {
       this._message = "백업 복원 실패: 파일이 너무 큽니다(5MB 초과). KR Survival Kit 백업 파일인지 확인하세요.";
       this._render();
@@ -1325,7 +1395,7 @@ class KrSurvivalKitInventoryCard extends HTMLElement {
   }
 
   _openSettings() {
-    if (this._draft || this._customDraft || this._saving || !this._snapshot) return;
+    if (this._draft || this._customDraft || this._saving || !this._snapshot || this._demoBlocked()) return;
     const display = krDisplay(this._snapshot);
     this._settingsDraft = {
       ...display,
@@ -1631,6 +1701,10 @@ class KrSurvivalKitInventoryCard extends HTMLElement {
       .toggle-row{display:flex;align-items:flex-start;gap:10px;margin:8px 0;cursor:pointer}.toggle-row input{width:20px;height:20px;margin-top:2px;flex:none}.toggle-row span{display:flex;flex-direction:column;gap:2px}.toggle-row small{opacity:.75;font-size:.8rem}
       .settings-message{margin:12px 0 0}#settings-editor input[aria-invalid="true"]{border-color:#ff8a80;box-shadow:0 0 0 2px rgba(255,138,128,.35)}
       .settings-art{display:grid;place-items:center;font-size:1.8rem}
+      #toggle-demo{min-height:36px;padding:0 .7rem;font-size:.86rem;font-weight:800;white-space:nowrap;color:inherit;border-color:var(--kr-line,rgba(130,205,220,.45));background:rgba(7,22,34,.5)}
+      #toggle-demo[aria-pressed="true"]{color:#2a1c00;border-color:#ffd166;background:#ffd166}
+      .demo-banner{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .8rem;margin:.7rem 0 0;padding:.6rem .85rem;border:1px dashed #ffd166;border-radius:10px;color:#fff3cf;background:rgba(255,209,102,.14);font-size:.88rem;line-height:1.45}
+      .demo-banner span{flex:1 1 16rem}.demo-banner button{min-height:34px;padding:0 .8rem;font-weight:800;color:#2a1c00;border-color:#ffd166;background:#ffd166}
       #refresh{min-width:44px;min-height:36px;padding:0 .5rem;font-size:1.15rem;color:inherit;border-color:var(--kr-line,rgba(130,205,220,.45));background:rgba(7,22,34,.5)}
 
       .signals{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:1rem}
@@ -1842,8 +1916,9 @@ class KrSurvivalKitInventoryCard extends HTMLElement {
     :host([data-theme-id="horror"]) .hero{background:radial-gradient(circle at 82% 18%,rgba(255,40,65,.22),transparent 46%),radial-gradient(circle at 20% 80%,rgba(120,8,20,.25),transparent 52%),linear-gradient(135deg,#17070b 0%,#080305 100%)}
     :host([data-theme-id="horror"]) .ready-item .shelf-edit{background:linear-gradient(180deg,#1d0b10 0%,#100508 100%)}
     :host([data-theme-id="horror"]) .hero h2{text-shadow:0 0 18px rgba(255,59,78,.45)}
-    </style><ha-card>${edit || customForm || settingsForm ? `<dialog id="item-dialog" aria-labelledby="item-dialog-title">${this._message && !settingsForm ? `<p class="message" role="status">${escape(this._message)}</p>` : ""}${edit || customForm || settingsForm}</dialog>` : ""}<section class="hero" aria-label="${T("비축 관리 개요", "Stockpile Overview")}"><div class="hero-intro"><div class="hero-head"><div class="hero-title">${display.nickname ? `<span class="nickname">🏠 ${escape(display.nickname)}</span>` : ""}<h2>${escape(titleText)}</h2></div><div class="atmosphere${display.show_clock ? "" : " no-clock"}" aria-label="${T("시각과 날씨", "Time and Weather")}">${survChip}<span id="local-clock">--:--</span><span id="local-weather" hidden></span><div class="view-switch" role="group" aria-label="${T("창고 보기", "Warehouse View")}"><button type="button" data-view-mode="2d" aria-pressed="${this._viewMode === "2d"}">${T("2D 선반", "2D Shelf")}</button><button type="button" data-view-mode="3d" aria-pressed="${this._viewMode === "3d"}">${T("3D 창고", "3D View")}</button></div><button type="button" id="refresh" aria-label="${T("재고 새로고침", "Refresh Inventory")}" title="${T("재고 새로고침", "Refresh Inventory")}">↻</button><button type="button" id="open-settings" aria-label="${T("대시보드 설정", "Dashboard Settings")}" title="${T("대시보드 설정", "Dashboard Settings")}" ${snapshot ? "" : "disabled"}>⚙</button></div></div>` +
+    </style><ha-card>${edit || customForm || settingsForm ? `<dialog id="item-dialog" aria-labelledby="item-dialog-title">${this._message && !settingsForm ? `<p class="message" role="status">${escape(this._message)}</p>` : ""}${edit || customForm || settingsForm}</dialog>` : ""}<section class="hero" aria-label="${T("비축 관리 개요", "Stockpile Overview")}"><div class="hero-intro"><div class="hero-head"><div class="hero-title">${display.nickname ? `<span class="nickname">🏠 ${escape(display.nickname)}</span>` : ""}<h2>${escape(titleText)}</h2></div><div class="atmosphere${display.show_clock ? "" : " no-clock"}" aria-label="${T("시각과 날씨", "Time and Weather")}">${survChip}<span id="local-clock">--:--</span><span id="local-weather" hidden></span><div class="view-switch" role="group" aria-label="${T("창고 보기", "Warehouse View")}"><button type="button" data-view-mode="2d" aria-pressed="${this._viewMode === "2d"}">${T("2D 선반", "2D Shelf")}</button><button type="button" data-view-mode="3d" aria-pressed="${this._viewMode === "3d"}">${T("3D 창고", "3D View")}</button></div><button type="button" id="toggle-demo" aria-pressed="${this._demo}" title="${T("모든 물품이 목표량만큼 채워진 가상의 화면을 보여 줍니다. 실제 기록은 바뀌지 않습니다.", "Preview a fully stocked dashboard. Your real records are not changed.")}" ${snapshot ? "" : "disabled"}>🧪 ${this._demo ? T("시현 종료", "Exit Demo") : T("테스트 시현", "Demo")}</button><button type="button" id="refresh" aria-label="${T("재고 새로고침", "Refresh Inventory")}" title="${T("재고 새로고침", "Refresh Inventory")}">↻</button><button type="button" id="open-settings" aria-label="${T("대시보드 설정", "Dashboard Settings")}" title="${T("대시보드 설정", "Dashboard Settings")}" ${snapshot ? "" : "disabled"}>⚙</button></div></div>` +
       (!snapshot ? `<p class="hero-copy">${this._loadError ? T("재고를 읽지 못했습니다. 새로고침으로 다시 시도하세요.", "Failed to load inventory. Try refreshing.") : T("재고를 불러오는 중입니다.", "Loading inventory...")}</p>` : "") +
+      (this._demo && snapshot ? `<p class="demo-banner" role="status"><strong>🧪 ${T("테스트 시현 모드", "Demo Mode")}</strong><span>${T("모든 물품이 목표량만큼 채워진 가상의 화면입니다. 실제 재고 기록은 그대로이며, 시현 중에는 수정·저장할 수 없습니다.", "Sample view with every item stocked to target. Your real records are untouched and editing is disabled.")}</span><button type="button" id="exit-demo">${T("시현 종료", "Exit Demo")}</button></p>` : "") +
       `${signals}</div><div class="status-disclosures">${display.show_rank ? krStockRankView(snapshot, this._rankOpen, lang) : ""}${display.show_missions ? krMissionView(snapshot, escape, animateMission, this._missionOpen, lang) : ""}</div>` +
       (!edit && this._message ? `<p class="shelf-message" role="status">${escape(this._message)}</p>` : "") +
       `${display.show_expiring ? krExpiringStrip(snapshot, escape, lang) : ""}${stage3d}${this._viewMode === "3d" && snapshot ? "" : krStockShelves(snapshot, escape, this._optionalShelfOpen, Boolean(this._draft), this._statusFilter, this._optCategory, this._optSearch, this._quickMode, this._locationOpen, lang)}</section></ha-card>`;
@@ -1949,6 +2024,7 @@ class KrSurvivalKitInventoryCard extends HTMLElement {
       panel.querySelector(".loc-empty").hidden = shown > 0;
     });
     this.shadowRoot.querySelector("#refresh")?.addEventListener("click", () => this._load());
+    this.shadowRoot.querySelectorAll("#toggle-demo, #exit-demo").forEach((button) => button.addEventListener("click", () => this._toggleDemo()));
     this.shadowRoot.querySelectorAll("[data-view-mode]").forEach((button) => button.addEventListener("click", () => {
       this._viewMode = button.dataset.viewMode === "3d" ? "3d" : "2d";
       try { window.localStorage?.setItem("kr_survival_kit_view", this._viewMode); } catch { /* optional */ }
@@ -1985,7 +2061,7 @@ class KrSurvivalKitInventoryCard extends HTMLElement {
     }));
     this.shadowRoot.querySelector("#backup-export")?.addEventListener("click", () => this._exportBackup());
     this.shadowRoot.querySelector("#backup-import-btn")?.addEventListener("click", () => {
-      if (!this._saving) this.shadowRoot.querySelector("#backup-import")?.click();
+      if (!this._saving && !this._demoBlocked()) this.shadowRoot.querySelector("#backup-import")?.click();
     });
     this.shadowRoot.querySelector("#backup-import")?.addEventListener("change", (e) => {
       const file = e.target.files?.[0];
@@ -2005,7 +2081,7 @@ class KrSurvivalKitInventoryCard extends HTMLElement {
     this.shadowRoot.querySelector("#delete")?.addEventListener("click", () => this._delete());
     this.shadowRoot.querySelector("#remove-custom")?.addEventListener("click", () => this._removeCustom());
     this.shadowRoot.querySelector("#add-custom")?.addEventListener("click", () => {
-      if (this._draft || this._saving) return;
+      if (this._draft || this._saving || this._demoBlocked()) return;
       this._customDraft = { name: "", unit: "개", date: "" };
       this._message = "";
       this._render();
