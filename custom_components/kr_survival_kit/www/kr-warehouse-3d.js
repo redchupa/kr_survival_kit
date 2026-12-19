@@ -318,6 +318,38 @@ class MaterialKit {
   }
 }
 
+/**
+ * Translucent "hologram" variant used for slots with no stock, so the shelf
+ * still shows which item belongs there.
+ */
+class GhostKit extends MaterialKit {
+  m(color, o = {}) {
+    const key = `ghost|${color}|${o.r}|${o.op}|${o.side}|${o.map ? o.map.uuid : ""}`;
+    if (!this.cache.has(key)) {
+      this.cache.set(key, new THREE.MeshStandardMaterial({
+        color,
+        roughness: Math.max(0.55, o.r ?? 0.5),
+        metalness: 0,
+        emissive: color,
+        emissiveIntensity: 0.22,
+        transparent: true,
+        opacity: GHOST_OPACITY * (o.op ?? 1),
+        side: o.side ?? THREE.FrontSide,
+        map: o.map ?? null,
+      }));
+    }
+    return this.cache.get(key);
+  }
+
+  glow(color) {
+    return this.m(color);
+  }
+}
+
+const GHOST_OPACITY = 0.6;
+/** How many units an out-of-stock slot previews. */
+const GHOST_COUNT = 2;
+
 const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const C = (rt, rb, h, s = 16, open = false) => new THREE.CylinderGeometry(rt, rb, h, s, 1, open);
 const T = (r, tube, rs = 8, ts = 24, arc = Math.PI * 2) => new THREE.TorusGeometry(r, tube, rs, ts, arc);
@@ -1365,17 +1397,24 @@ function defaultCrates(g, k, ratio, ready) {
 export function buildItemMesh(item, ratio, toneColor, isReady, kit = new MaterialKit(), ctx = { flames: [], blinkers: [] }) {
   const group = new THREE.Group();
   const count = ratio <= 0 ? 0 : Math.max(1, Math.min(6, Math.ceil(ratio * 5)));
+  const shape = SHAPES[item.id];
 
   if (count === 0) {
-    // Empty hologram slot outline.
+    // Out of stock: hologram outline plus a translucent preview of the item,
+    // so the slot still shows what belongs there. Nothing animates.
     const edges = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.62, 0.42, 0.62));
     const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: toneColor, transparent: true, opacity: 0.7 }));
     line.position.y = 0.22;
     group.add(line);
+    kit.ghost ??= new GhostKit();
+    const preview = new THREE.Group();
+    preview.userData.ghost = true;
+    if (shape) shape(preview, kit.ghost, GHOST_COUNT, { ratio: 0, ready: false, tone: toneColor, flames: [], blinkers: [] });
+    else defaultCrates(preview, kit.ghost, 0, false);
+    group.add(preview);
     return group;
   }
 
-  const shape = SHAPES[item.id];
   if (shape) shape(group, kit, count, { ...ctx, ratio, ready: isReady, tone: toneColor, flames: ctx.flames, blinkers: ctx.blinkers });
   else defaultCrates(group, kit, ratio, isReady);
   return group;
